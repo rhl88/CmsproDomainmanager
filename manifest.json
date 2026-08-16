@@ -1,0 +1,268 @@
+{
+    "id": "cmspro.domainmanager",
+    "name": "子域名管理",
+    "description": "子域名管理系统：主域名管理、子域名申请、DNS解析管理、Whois查询，支持DNSPod API对接",
+    "version": "1.2.2",
+    "icon": "fa fa-globe",
+    "author": "CmsPro",
+    "require": {
+        "php": ">=8.3",
+        "cmspro": ">=5.0.0"
+    },
+    "dependencies": {
+        "app_ids": [
+            "finance"
+        ],
+        "versions": {
+            "finance": ">=1.0.0"
+        }
+    },
+    "providers": [
+        "ServiceProvider"
+    ],
+    "install": "Install",
+    "menus": [
+        {
+            "title": "域名管理",
+            "icon": "fa fa-globe",
+            "path": "/admin/cmspro/domainmanagers",
+            "code": "admin_cmspro_domainmanager_groups",
+            "order": 85,
+            "children": [
+                {
+                    "title": "主域名管理",
+                    "icon": "fa fa-sitemap",
+                    "path": "/admin/cmspro/domainmanager",
+                    "code": "admin_cmspro_domainmanager",
+                    "order": 1
+                },
+                {
+                    "title": "子域名管理",
+                    "icon": "fa fa-link",
+                    "path": "/admin/cmspro/domainmanager/subdomains",
+                    "code": "admin_cmspro_domainmanager_subdomains",
+                    "order": 2
+                },
+                {
+                    "title": "黑名单管理",
+                    "icon": "fa fa-ban",
+                    "path": "/admin/cmspro/domainmanager/blacklist",
+                    "code": "admin_cmspro_domainmanager_blacklist",
+                    "order": 3
+                },
+                {
+                    "title": "定价规则",
+                    "icon": "fa fa-rmb",
+                    "path": "/admin/cmspro/domainmanager/price-rules",
+                    "code": "admin_cmspro_domainmanager_price_rules",
+                    "order": 4
+                },
+                {
+                    "title": "应用设置",
+                    "icon": "fa fa-cog",
+                    "path": "/admin/cmspro/domainmanager/settings",
+                    "code": "admin_cmspro_domainmanager_settings",
+                    "order": 5
+                }
+            ]
+        }
+    ],
+    "user_menus": [
+        {
+            "title": "我的域名",
+            "icon": "fa fa-globe",
+            "path": "/user/cmspro/domainmanager",
+            "code": "user_cmspro_domainmanager_group",
+            "order": 30,
+            "children": [
+                {
+                    "title": "域名列表",
+                    "icon": "fa fa-list",
+                    "path": "/user/cmspro/domainmanager",
+                    "code": "user_cmspro_domainmanager",
+                    "order": 1
+                }
+            ]
+        }
+    ],
+    "home_routes": {
+        "/domain": "域名查询",
+        "/api/domain/query": "域名查询API",
+        "/api/domain/whois": "Whois查询API"
+    },
+    "home_menus": [
+        {
+            "title": "域名查询",
+            "path": "/domain",
+            "code": "domain",
+            "order": 30
+        }
+    ],
+    "config_groups": [
+        {
+            "name": "access_settings",
+            "title": "访问设置",
+            "items": [
+                {
+                    "name": "access_mode",
+                    "title": "访问模式",
+                    "type": "select",
+                    "value": "path",
+                    "options": [
+                        {
+                            "label": "路径前缀",
+                            "value": "path"
+                        },
+                        {
+                            "label": "子域名绑定",
+                            "value": "domain"
+                        }
+                    ],
+                    "tips": "路径前缀模式：通过 /domain/ 访问；子域名模式：通过绑定域名（如 domain.example.com）访问"
+                },
+                {
+                    "name": "access_domain",
+                    "title": "绑定域名",
+                    "type": "text",
+                    "value": "",
+                    "tips": "子域名模式下生效，支持多域名绑定，以英文逗号分隔，如 domain.example.com,dm.example.com。需在 DNS 中添加解析并在 .env 中设置 SESSION_DOMAIN=.example.com"
+                },
+                {
+                    "name": "access_path",
+                    "title": "路径前缀",
+                    "type": "text",
+                    "value": "domain",
+                    "tips": "路径前缀模式下生效，默认为 domain，即通过 /domain/ 访问"
+                }
+            ]
+        },
+        {
+            "name": "dns_provider",
+            "title": "DNS服务商配置",
+            "items": [
+                {
+                    "name": "dns_provider_type",
+                    "title": "DNS服务商",
+                    "type": "select",
+                    "value": "dnspod",
+                    "options": [
+                        {
+                            "label": "DNSPod",
+                            "value": "dnspod"
+                        }
+                    ],
+                    "tips": "选择使用的DNS服务商"
+                },
+                {
+                    "name": "dnspod_secret_id",
+                    "title": "DNSPod SecretId",
+                    "type": "password",
+                    "value": "",
+                    "tips": "DNSPod API v3.0 SecretId（腾讯云 API 密钥）"
+                },
+                {
+                    "name": "dnspod_secret_key",
+                    "title": "DNSPod SecretKey",
+                    "type": "password",
+                    "value": "",
+                    "tips": "DNSPod API v3.0 SecretKey（腾讯云 API 密钥）"
+                }
+            ]
+        },
+        {
+            "name": "domain_settings",
+            "title": "域名申请设置",
+            "items": [
+                {
+                    "name": "apply_need_review",
+                    "title": "需要审核",
+                    "type": "switch",
+                    "value": "0",
+                    "tips": "开启后用户申请子域名需要管理员审核才能开通"
+                },
+                {
+                    "name": "default_price",
+                    "title": "默认费用(元)",
+                    "type": "number",
+                    "value": "0",
+                    "tips": "子域名默认注册费用，0为免费"
+                },
+                {
+                    "name": "apply_max_domains",
+                    "title": "每用户最大子域名数",
+                    "type": "number",
+                    "value": "50",
+                    "tips": "单个用户最多可申请的子域名数量"
+                },
+                {
+                    "name": "free_max_years",
+                    "title": "免费注册年限",
+                    "type": "number",
+                    "value": "10",
+                    "tips": "免费域名注册时可选的最大年限"
+                },
+                {
+                    "name": "free_renew_max_years",
+                    "title": "免费续期年限",
+                    "type": "number",
+                    "value": "10",
+                    "tips": "免费域名续期时可选的最大年限"
+                }
+            ]
+        },
+        {
+            "name": "expire_settings",
+            "title": "到期回收设置",
+            "items": [
+                {
+                    "name": "expire_grace_days",
+                    "title": "回收宽限期(天)",
+                    "type": "number",
+                    "value": "30",
+                    "tips": "域名到期暂停后，超过宽限期天数将自动回收并释放域名，0表示到期即回收"
+                },
+                {
+                    "name": "expire_remind_days",
+                    "title": "到期提醒天数",
+                    "type": "number",
+                    "value": "7",
+                    "tips": "域名到期前多少天开始提醒用户续期"
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        {
+            "code": "cmspro.domainmanager.manage",
+            "name": "域名管理"
+        },
+        {
+            "code": "cmspro.domainmanager.domain.create",
+            "name": "添加主域名"
+        },
+        {
+            "code": "cmspro.domainmanager.domain.edit",
+            "name": "编辑主域名"
+        },
+        {
+            "code": "cmspro.domainmanager.domain.delete",
+            "name": "删除主域名"
+        },
+        {
+            "code": "cmspro.domainmanager.subdomain.manage",
+            "name": "子域名管理"
+        },
+        {
+            "code": "cmspro.domainmanager.subdomain.recycle",
+            "name": "回收子域名"
+        },
+        {
+            "code": "cmspro.domainmanager.blacklist.manage",
+            "name": "黑名单管理"
+        },
+        {
+            "code": "cmspro.domainmanager.price.manage",
+            "name": "定价管理"
+        }
+    ]
+}
