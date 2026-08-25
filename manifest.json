@@ -2,7 +2,7 @@
     "id": "cmspro.domainmanager",
     "name": "子域名管理",
     "description": "子域名管理系统：主域名管理、子域名申请、DNS解析管理、Whois查询，支持DNSPod API对接",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "icon": "fa fa-globe",
     "author": "CmsPro",
     "require": {
