@@ -172,3 +172,44 @@ CmsproDomainmanager/
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-08-13 | 初始版本，基于应用 v1.2.2 编写 |
+
+---
+
+## 八、通知中心接入
+
+### 8.1 功能说明
+
+应用已接入后台「通知中心」的聚合待办：当「应用设置」开启 `apply_need_review`（需要审核）且存在状态为「待审核」（`status = 0`，用户申请子域名时由 `DomainManagerService::applySubdomain` 写入）的子域名时，通知中心下拉面板实时显示一条「子域名申请待审核」待办，点击直达子域名管理页审核处理。数量归零待办自动消失，无已读概念。
+
+### 8.2 注册代码
+
+注册点为应用 `Hooks.php`（由 `ServiceProvider::registerHooks()` 加载）：
+
+```php
+// 通知中心：子域名管理待办（申请审核）
+$hooks->registerFilter('admin.notifications.todos', function ($todos) {
+    $todos[] = [
+        'key'   => 'cmspro.domainmanager.subdomains.pending',
+        'title' => '子域名申请待审核',
+        // 0-待审核，见迁移枚举，模型无常量
+        'count' => Subdomain::where('status', 0)->count(),
+        'link'  => '/admin/cmspro/domainmanager/subdomains',
+        'permission_code' => 'cmspro.domainmanager.subdomain.manage',
+    ];
+    return $todos;
+}, 10, 'cmspro.domainmanager');
+```
+
+### 8.3 生命周期
+
+- **注册**：应用启用后 `ServiceProvider::boot()` 触发 `Hooks::register()`，向框架 `HookManager` 注册 `admin.notifications.todos` Filter（挂载 appId 为 `cmspro.domainmanager`）；
+- **展示**：管理员打开后台任意页面时，通知中心聚合调用该 Filter 实时统计待审核数量；`permission_code` 限定仅持有 `cmspro.domainmanager.subdomain.manage`（子域名管理）权限的管理员（或超管）可见；
+- **摘除**：应用被禁用或卸载后，框架按挂载的 appId 自动移除该待办条目，无需人工清理。
+
+### 8.4 验证方式
+
+1. 在「应用设置」中开启申请审核后，由用户端（或前端域名查询页）提交一次子域名申请；或测试环境直接在 `app_cmspro_domainmanager_subdomains` 表写入一条 `status = 0` 记录；
+2. 以持有 `cmspro.domainmanager.subdomain.manage` 权限的管理员登录后台，顶栏通知中心下拉应出现「子域名申请待审核」且数量与待审核子域名数一致；
+3. 在子域名管理页完成审核（置为已开通/已禁用/已回收）后刷新，待办数量随之减少，归零后待办消失。
+
+自动化验证：`php artisan test app/Apps/CmsproDomainmanager/Tests/Feature/NotificationTodoTest.php`
