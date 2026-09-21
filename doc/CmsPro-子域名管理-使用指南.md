@@ -179,7 +179,7 @@ CmsproDomainmanager/
 
 ### 8.1 功能说明
 
-应用已接入后台「通知中心」的聚合待办：当「应用设置」开启 `apply_need_review`（需要审核）且存在状态为「待审核」（`status = 0`，用户申请子域名时由 `DomainManagerService::applySubdomain` 写入）的子域名时，通知中心下拉面板实时显示一条「子域名申请待审核」待办，点击直达子域名管理页审核处理。数量归零待办自动消失，无已读概念。
+应用已接入后台「通知中心」的聚合待办：存在状态为「待审核」（`status = 0`；开启 `apply_need_review` 审核开关时，用户申请子域名由 `DomainManagerService::applySubdomain` 写入该状态）的子域名时，通知中心下拉面板实时显示一条「子域名申请待审核」待办，点击直达子域名管理页审核处理。历史遗留的待审核记录不受 `apply_need_review` 开关影响，处理完毕（数量归零）待办自动消失，无已读概念。
 
 ### 8.2 注册代码
 
