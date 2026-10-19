@@ -26,6 +26,7 @@ class DnsProviderFactory
     {
         return match ($provider) {
             'dnspod' => self::createDnspod(),
+            'desec' => self::createDesec(),
             default => throw new \InvalidArgumentException("不支持的 DNS 服务商: {$provider}"),
         };
     }
@@ -43,5 +44,19 @@ class DnsProviderFactory
         }
 
         return new DnspodProvider($secretId, $secretKey);
+    }
+
+    /**
+     * 创建 deSEC 实例（读取配置中的 API Token）
+     */
+    public static function createDesec(): DesecProvider
+    {
+        $token = ConfigItem::where('code', 'app_cmspro_domainmanager_desec_token')->value('value') ?? '';
+
+        if (empty($token)) {
+            throw new \RuntimeException('deSEC API Token 未配置，请在应用设置中填写 deSEC Token');
+        }
+
+        return new DesecProvider($token);
     }
 }
