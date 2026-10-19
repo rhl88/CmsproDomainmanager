@@ -46,6 +46,38 @@
         </div>
     </div>
 
+    {{-- API Token 卡片（仅 deSEC 子域名显示，默认隐藏） --}}
+    <div class="layui-card" id="apiTokenCard" style="display:none;">
+        <div class="layui-card-header" style="font-weight:600;">API Token（DDNS 客户端专用）</div>
+        <div class="layui-card-body">
+            <div style="font-size:12px;color:#999;line-height:20px;margin-bottom:10px;">
+                该令牌仅能修改本子域名 <b>{{ $subdomain->full_domain }}</b> 的解析记录，无法访问同一主域名下的其他子域名。
+                可直接用于支持 deSEC / dedyn.io 的 DDNS 客户端。
+            </div>
+            <div id="apiTokenEmpty" style="display:none;padding:10px 0;color:#999;">
+                暂未生成令牌。
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="apiTokenGenerateBtn">立即生成</button>
+            </div>
+            <div id="apiTokenBody" style="display:none;">
+                <div style="display:flex;align-items:center;">
+                    <label style="width:60px;color:#999;">令牌</label>
+                    <input type="text" id="apiTokenSecret" class="layui-input" readonly value="" style="width:420px;">
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="apiTokenToggleBtn" style="margin-left:8px;">显示</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="apiTokenCopyBtn" style="margin-left:8px;">复制</button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="apiTokenRegenerateBtn" style="margin-left:8px;">重新生成</button>
+                </div>
+                <div style="font-size:12px;color:#999;margin-top:10px;">
+                    签发时间：<span id="apiTokenIssuedAt">-</span>
+                </div>
+                <div style="font-size:12px;color:#999;margin-top:10px;line-height:22px;">
+                    <b>DDNS 更新示例：</b><br>
+                    更新地址：<code>https://update.dedyn.io/</code><br>
+                    命令行：<code>curl -u "{{ $subdomain->full_domain }}:&lt;TOKEN&gt;" https://update.dedyn.io/</code>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @verbatim
     <script type="text/html" id="recordTypeTpl">
         <span class="layui-badge {{# if(d.record_type === 'A' || d.record_type === 'AAAA'){ }}layui-bg-blue{{# } else if(d.record_type === 'CNAME'){ }}layui-bg-green{{# } else if(d.record_type === 'MX'){ }}layui-bg-orange{{# } else if(d.record_type === 'TXT'){ }}layui-bg-cyan{{# } else if(d.record_type === 'NS'){ }}layui-bg-purple{{# } else { }}layui-bg-gray{{# } }}">
@@ -251,6 +283,106 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             });
         });
     }
+
+    // ===== API Token 区块（仅 deSEC 子域名显示）=====
+    var apiTokenCard = $('#apiTokenCard');
+    var apiTokenSecretEl = $('#apiTokenSecret');
+    var apiTokenPlain = '';
+    var apiTokenVisible = false;
+
+    // 令牌掩码：仅保留末 4 位
+    function maskToken(secret) {
+        return secret ? secret.replace(/.(?=.{4})/g, '*') : '';
+    }
+
+    // 渲染令牌信息（无密钥时显示「立即生成」）
+    function renderApiToken(info) {
+        apiTokenCard.show();
+        apiTokenPlain = (info && info.secret) ? info.secret : '';
+        apiTokenVisible = false;
+
+        if (!apiTokenPlain) {
+            $('#apiTokenEmpty').show();
+            $('#apiTokenBody').hide();
+            return;
+        }
+
+        $('#apiTokenEmpty').hide();
+        $('#apiTokenBody').show();
+        apiTokenSecretEl.val(maskToken(apiTokenPlain));
+        $('#apiTokenToggleBtn').text('显示');
+        $('#apiTokenIssuedAt').text((info && info.last_issued_at) ? info.last_issued_at : '-');
+    }
+
+    // 加载令牌（非 deSEC 子域名返回非 0，卡片保持隐藏）
+    function loadApiToken() {
+        $.ajax({
+            url: '/api/user/cmspro/domainmanager/subdomains/' + subdomainId + '/api-token',
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                if (res.code === 0) {
+                    renderApiToken(res.data);
+                }
+            }
+        });
+    }
+    loadApiToken();
+
+    // 显示 / 隐藏
+    $(document).on('click', '#apiTokenToggleBtn', function () {
+        apiTokenVisible = !apiTokenVisible;
+        apiTokenSecretEl.val(apiTokenVisible ? apiTokenPlain : maskToken(apiTokenPlain));
+        $(this).text(apiTokenVisible ? '隐藏' : '显示');
+    });
+
+    // 复制
+    $(document).on('click', '#apiTokenCopyBtn', function () {
+        if (!apiTokenPlain) {
+            layer.msg('暂无可复制的令牌', { icon: 2 });
+            return;
+        }
+        var input = apiTokenSecretEl.get(0);
+        var backup = input.value;
+        input.value = apiTokenPlain;
+        input.select();
+        try {
+            document.execCommand('copy');
+            layer.msg('令牌已复制', { icon: 1 });
+        } catch (e) {
+            layer.msg('复制失败，请手动选择复制', { icon: 2 });
+        }
+        input.value = backup;
+    });
+
+    // 生成 / 重新生成（二次确认）
+    function generateApiToken(confirmText) {
+        layer.confirm(confirmText, { icon: 3, title: '提示' }, function (index) {
+            layer.close(index);
+            $.ajax({
+                url: '/api/user/cmspro/domainmanager/subdomains/' + subdomainId + '/api-token',
+                type: 'POST',
+                dataType: 'json',
+                success: function (res) {
+                    if (res.code === 0) {
+                        layer.msg('令牌已生成，请妥善保存', { icon: 1, time: 1200 });
+                        loadApiToken();
+                    } else {
+                        layer.msg(res.message || '生成失败', { icon: 2 });
+                    }
+                },
+                error: function () { layer.msg('请求失败', { icon: 2 }); }
+            });
+        });
+    }
+
+    $(document).on('click', '#apiTokenGenerateBtn', function () {
+        generateApiToken('确认生成 API Token？该令牌仅能修改本子域名的解析记录。');
+    });
+
+    $(document).on('click', '#apiTokenRegenerateBtn', function () {
+        generateApiToken('重新生成后，旧令牌将立即失效，需同步更新 DDNS 客户端配置。确认继续？');
+    });
 });
 </script>
 </body>

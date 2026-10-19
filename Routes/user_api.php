@@ -2,6 +2,7 @@
 
 use App\Apps\CmsproDomainmanager\Controllers\UserApi\SubdomainApiController;
 use App\Apps\CmsproDomainmanager\Controllers\UserApi\DnsRecordApiController;
+use App\Apps\CmsproDomainmanager\Controllers\UserApi\SubdomainTokenApiController;
 use Illuminate\Support\Facades\Route;
 
 // 子域名
@@ -17,3 +18,7 @@ Route::put('/subdomains/{subdomainId}/dns-records/{id}', [DnsRecordApiController
 Route::delete('/subdomains/{subdomainId}/dns-records/{id}', [DnsRecordApiController::class, 'destroy']);
 Route::put('/subdomains/{subdomainId}/sync-dns', [DnsRecordApiController::class, 'syncToProvider']);
 Route::put('/subdomains/{subdomainId}/change-ns', [DnsRecordApiController::class, 'changeNameServer']);
+
+// API Token（受限令牌，仅 deSEC）
+Route::get('/subdomains/{subdomainId}/api-token', [SubdomainTokenApiController::class, 'show']);
+Route::post('/subdomains/{subdomainId}/api-token', [SubdomainTokenApiController::class, 'generate']);
