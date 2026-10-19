@@ -58,18 +58,15 @@ class DnsRecordApiController extends Controller
 
         // 自动同步到 DNS 服务商
         try {
-            // 如果子域名尚未在 DNSPod 中作为独立域名添加，先同步
-            if (!$subdomain->dns_provider_domain_id) {
-                $this->domainManager->syncSubdomainToProviderWithNs($subdomain);
-                $subdomain = $subdomain->fresh(); // 重新加载以获取 dns_provider_domain_id
-            }
-
-            $domainName = $subdomain->dns_provider_domain_id ? $subdomain->full_domain : $subdomain->domain->domain;
+            // 确保子域名已就绪，并解析记录归属 zone 与记录名（deSEC 单 zone 模型由服务层统一处理）
+            $subdomain = $this->domainManager->ensureSubdomainSynced($subdomain);
+            $domainName = $this->domainManager->resolveRecordZoneName($subdomain);
+            $recordName = $this->domainManager->resolveRecordName($subdomain, $record->name);
             if ($domainName) {
                 $provider = \App\Apps\CmsproDomainmanager\Services\DnsProviderFactory::createByName($subdomain->domain->dns_provider);
                 $result = $provider->addRecord(
                     $domainName,
-                    $record->name,
+                    $recordName,
                     $record->record_type,
                     $record->value,
                     $record->ttl,
@@ -106,35 +103,38 @@ class DnsRecordApiController extends Controller
             'status' => 'sometimes|in:0,1',
         ]);
 
+        // 记录更新前的原值，供 deSEC 等 RRset 聚合类服务商做值级替换
+        $originalValue = $record->value;
+        $originalPriority = $record->priority;
+
         $record->update($request->only([
             'record_type', 'name', 'value', 'ttl', 'priority', 'status',
         ]));
 
         // 自动同步到 DNS 服务商
         try {
-            // 如果子域名尚未在 DNSPod 中作为独立域名添加，先同步
-            if (!$subdomain->dns_provider_domain_id) {
-                $this->domainManager->syncSubdomainToProviderWithNs($subdomain);
-                $subdomain = $subdomain->fresh();
-            }
-
-            $domainName = $subdomain->dns_provider_domain_id ? $subdomain->full_domain : $subdomain->domain->domain;
+            // 确保子域名已就绪，并解析记录归属 zone 与记录名
+            $subdomain = $this->domainManager->ensureSubdomainSynced($subdomain);
+            $domainName = $this->domainManager->resolveRecordZoneName($subdomain);
+            $recordName = $this->domainManager->resolveRecordName($subdomain, $record->name);
             if ($domainName) {
                 $provider = \App\Apps\CmsproDomainmanager\Services\DnsProviderFactory::createByName($subdomain->domain->dns_provider);
                 if ($record->dns_provider_record_id) {
                     $provider->updateRecord(
                         $domainName,
                         $record->dns_provider_record_id,
-                        $record->name,
+                        $recordName,
                         $record->record_type,
                         $record->value,
                         $record->ttl,
-                        $record->priority
+                        $record->priority,
+                        $originalValue,
+                        $originalPriority
                     );
                 } else {
                     $result = $provider->addRecord(
                         $domainName,
-                        $record->name,
+                        $recordName,
                         $record->record_type,
                         $record->value,
                         $record->ttl,
@@ -165,16 +165,13 @@ class DnsRecordApiController extends Controller
 
         // 先从 DNS 服务商删除
         try {
-            // 如果子域名尚未在 DNSPod 中作为独立域名添加，先同步
-            if (!$subdomain->dns_provider_domain_id) {
-                $this->domainManager->syncSubdomainToProviderWithNs($subdomain);
-                $subdomain = $subdomain->fresh();
-            }
-
-            $domainName = $subdomain->dns_provider_domain_id ? $subdomain->full_domain : $subdomain->domain->domain;
+            // 确保子域名已就绪，并解析记录归属 zone（删除按 record_id 定位，无需记录名换算）
+            $subdomain = $this->domainManager->ensureSubdomainSynced($subdomain);
+            $domainName = $this->domainManager->resolveRecordZoneName($subdomain);
             if ($domainName && $record->dns_provider_record_id) {
                 $provider = \App\Apps\CmsproDomainmanager\Services\DnsProviderFactory::createByName($subdomain->domain->dns_provider);
-                $provider->deleteRecord($domainName, $record->dns_provider_record_id);
+                // 传入记录值，供 deSEC 等 RRset 聚合类服务商做值级删除（只移除该值，保留同组其他记录）
+                $provider->deleteRecord($domainName, $record->dns_provider_record_id, $record->value, $record->priority);
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('从服务商删除DNS记录失败', [
