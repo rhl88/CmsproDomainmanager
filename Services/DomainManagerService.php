@@ -873,9 +873,11 @@ class DomainManagerService
 
     /**
      * 在DNS服务商侧删除子域名
+     * - deSEC 单 zone 模型：清除主 zone 内该子域名前缀及其下级的全部记录
+     * - DNSPod：删除子域名独立域名，或主域名下对应的委派记录
      * 注意：受限令牌的吊销由调用方在事务外统一执行（recycleSubdomainWithDns / 后台删除接口），此处不重复吊销
      */
-    private function deleteDnsProviderDomain(Subdomain $subdomain): void
+    public function deleteDnsProviderDomain(Subdomain $subdomain): void
     {
         $domain = $subdomain->domain;
         if (!$domain || !$domain->dns_provider) {

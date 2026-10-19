@@ -102,23 +102,15 @@ class SubdomainApiController extends Controller
             $domain = $subdomain->domain;
 
             if ($domain && $domain->dns_provider) {
+                // 反向操作步骤1：在 DNS 服务商侧清理子域名数据（复用服务层既有实现）
+                // deSEC 单 zone 模型下清除主 zone 内该子域名前缀及其下级全部记录（如 blog、www.blog）；
+                // DNSPod 下删除子域名独立域名，或主域名下对应的委派记录
+                $this->domainManager->deleteDnsProviderDomain($subdomain);
+
+                // 反向操作步骤2：删除主域名下该子域名的 NS 委派记录
+                // DNSPod 注册时在主域名下添加了 sub 的 NS 记录，删除时需清理；deSEC 无此结构，无副作用
                 try {
                     $provider = \App\Apps\CmsproDomainmanager\Services\DnsProviderFactory::createByName($domain->dns_provider);
-
-                    // 反向操作步骤1：删除子域名作为独立域名（连同其下所有解析记录一起移除）
-                    if ($subdomain->dns_provider_domain_id) {
-                        try {
-                            $provider->deleteDomain($subdomain->full_domain);
-                        } catch (\Throwable $e) {
-                            \Illuminate\Support\Facades\Log::warning('删除子域名独立域名失败', [
-                                'subdomain' => $subdomain->full_domain,
-                                'error' => $e->getMessage(),
-                            ]);
-                        }
-                    }
-
-                    // 反向操作步骤2：删除主域名下该子域名的 NS 记录
-                    // 注册时在主域名下添加了 sub 的 NS 记录，删除时需清理
                     $nsRecords = $provider->getRecords($domain->domain);
                     foreach ($nsRecords['records'] ?? [] as $record) {
                         if ($record['record_type'] === 'NS' && $record['name'] === $subdomain->prefix) {
@@ -133,22 +125,8 @@ class SubdomainApiController extends Controller
                             }
                         }
                     }
-
-                    // 反向操作步骤3：清理主域名下该子域名前缀的其他记录（兜底）
-                    $mainDomainRecords = $provider->getRecords($domain->domain, $subdomain->prefix);
-                    foreach ($mainDomainRecords['records'] ?? [] as $record) {
-                        try {
-                            $provider->deleteRecord($domain->domain, $record['record_id']);
-                        } catch (\Throwable $e) {
-                            \Illuminate\Support\Facades\Log::warning('删除主域名下的子域名记录失败', [
-                                'subdomain_id' => $subdomain->id,
-                                'record_id' => $record['record_id'],
-                                'error' => $e->getMessage(),
-                            ]);
-                        }
-                    }
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('同步删除DNS服务商数据失败', [
+                    \Illuminate\Support\Facades\Log::warning('同步删除主域名NS记录失败', [
                         'subdomain_id' => $subdomain->id,
                         'error' => $e->getMessage(),
                     ]);

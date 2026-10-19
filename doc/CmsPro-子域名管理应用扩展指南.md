@@ -166,10 +166,12 @@ public function recycleSubdomain(int $subdomainId): bool
 
 **行为说明：**
 
-- 删除该子域名下所有 DNS 记录（含服务商侧同步删除）
+- 清空该子域名下的本地 DNS 记录（`app_cmspro_domainmanager_dns_records`），**不删除 DNS 服务商侧记录**
 - 更新子域名状态为 3（已回收），清空 `user_id`
 - 主域名 `apply_count` 递减
-- DNS 服务商操作失败时仅记录日志，不影响主流程
+- 吊销该子域名令牌（内部容错，不影响主流程）
+
+> 说明：DNS 服务商侧记录在子域名「删除释放」时统一清理——`SubdomainApiController::destroy()` 调用 `deleteDnsProviderDomain()`；deSEC 单 zone 模型下会一并清除主 zone 内该子域名前缀及其下级的全部记录（如 `blog`、`www.blog`）。
 
 #### syncSubdomainToProvider() — 同步子域名到 DNS 服务商（A 记录模式）
 
