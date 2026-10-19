@@ -207,19 +207,20 @@ public function syncSubdomainToProviderWithNs(Subdomain $subdomain): bool
 #### syncDnsRecordsToProvider() — 同步 DNS 记录到服务商
 
 ```php
-public function syncDnsRecordsToProvider(Subdomain $subdomain): void
+public function syncDnsRecordsToProvider(Subdomain $subdomain): bool
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `$subdomain` | Subdomain | 是 | 子域名模型实例 |
 
-（无返回值；失败时记录日志并跳过该条记录。）
+（返回 `true`；单条记录同步失败时记录日志并跳过该条记录，不中断整体同步。）
 
 **行为说明：**
 
-- 优先使用子域名自身的 `dns_provider_domain_id` 作为操作目标
-- 遍历子域名下的 `DnsRecord`，逐条与服务商同步（有 `dns_provider_record_id` 则更新，否则新增）
+- 非 deSEC：优先使用子域名自身的 `dns_provider_domain_id` 作为操作目标
+- deSEC：统一在主域名（zone）下操作，记录名按子域名前缀换算（见 `resolveRecordZoneName()` / `resolveRecordName()`）
+- 遍历子域名下的 `DnsRecord`，逐条与服务商同步（有 `dns_provider_record_id` 则更新，否则新增）；deSEC 为 RRset 聚合模型，更新时按服务商侧现有值做值级替换
 
 #### SubdomainTokenService — 子域名受限令牌服务
 

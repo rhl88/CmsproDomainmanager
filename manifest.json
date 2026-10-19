@@ -176,7 +176,7 @@
                     "title": "deSEC API Token",
                     "type": "password",
                     "value": "",
-                    "tips": "deSEC API Token（在 deSEC 控制台令牌管理页面 https://desec.io/tokens 创建，建议仅授予对应域名的权限）"
+                    "tips": "deSEC API Token（在 deSEC 控制台令牌管理页面 https://desec.io/tokens 创建，必须勾选 Manage tokens 权限以支持用户自助令牌签发）"
                 }
             ]
         },

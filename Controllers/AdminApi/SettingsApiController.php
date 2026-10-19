@@ -2,8 +2,8 @@
 
 namespace App\Apps\CmsproDomainmanager\Controllers\AdminApi;
 
-use App\Apps\CmsproDomainmanager\Services\DnsProviderFactory;
 use App\Apps\CmsproDomainmanager\Services\DesecProvider;
+use App\Apps\CmsproDomainmanager\Services\DnsProviderFactory;
 use App\Apps\CmsproTaskmgr\Models\Task;
 use App\Apps\CmsproTaskmgr\Services\TaskService;
 use App\Http\Controllers\Controller;

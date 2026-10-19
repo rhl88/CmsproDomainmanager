@@ -110,7 +110,7 @@
                                 <label class="layui-form-label">API Token</label>
                                 <div class="layui-input-block">
                                     <input type="text" id="desec_token" name="desec_token" placeholder="请输入 deSEC API Token" class="layui-input" autocomplete="off">
-                                    <div class="layui-form-mid layui-word-aux">deSEC API Token，在 <a href="https://desec.io/tokens" target="_blank">deSEC Token 管理</a> 页面创建，建议仅授予对应域名的权限</div>
+                                    <div class="layui-form-mid layui-word-aux">deSEC API Token，在 <a href="https://desec.io/tokens" target="_blank">deSEC Token 管理</a> 页面创建；必须勾选「Manage tokens」权限，否则无法为用户自助签发受限令牌</div>
                                 </div>
                             </div>
                             <div class="layui-form-item">

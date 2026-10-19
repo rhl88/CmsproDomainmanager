@@ -467,11 +467,20 @@ class DomainManagerService
         $provider = DnsProviderFactory::createByName($domain->dns_provider);
         $records = DnsRecord::where('subdomain_id', $subdomain->id)->where('status', 1)->get();
 
+        // deSEC 为 RRset 聚合模型，更新需按「服务商侧现有值」做值级替换；
+        // 若以本地目标值充当原值，本地值变更后服务商侧旧值会残留在 RRset 中
+        $providerValues = $isDesec ? $this->fetchProviderRecordValueMap($provider, $domainName) : [];
+
         foreach ($records as $record) {
             $recordName = $this->resolveRecordName($subdomain, $record->name);
 
             try {
                 if ($record->dns_provider_record_id) {
+                    [$currentValue, $currentPriority] = $this->shiftProviderRecordValue(
+                        $providerValues,
+                        $record->dns_provider_record_id
+                    );
+
                     $provider->updateRecord(
                         $domainName,
                         $record->dns_provider_record_id,
@@ -480,8 +489,8 @@ class DomainManagerService
                         $record->value,
                         $record->ttl,
                         $record->priority,
-                        $record->value,
-                        $record->priority
+                        $currentValue,
+                        $currentPriority
                     );
                 } else {
                     $result = $provider->addRecord(
@@ -505,6 +514,56 @@ class DomainManagerService
         }
 
         return true;
+    }
+
+    /**
+     * 查询服务商侧记录并构建 record_id → 现有值队列 映射
+     * 同一 record_id（RRset 的 subname/type）可含多个值，按顺序排队供逐条消费
+     *
+     * @return array<string, array<int, array{value: string|null, priority: int|null}>>
+     */
+    private function fetchProviderRecordValueMap(DnsProviderInterface $provider, string $domainName): array
+    {
+        $map = [];
+
+        try {
+            foreach ($provider->getRecords($domainName)['records'] ?? [] as $item) {
+                $recordId = $item['record_id'] ?? '';
+                if ($recordId === '') {
+                    continue;
+                }
+
+                $map[$recordId][] = [
+                    'value' => $item['value'] ?? null,
+                    'priority' => $item['priority'] ?? null,
+                ];
+            }
+        } catch (\Throwable $e) {
+            // 查询失败时退化为「新增」语义，避免阻断同步
+            Log::warning('查询服务商侧 DNS 记录失败，同步将按新增处理', [
+                'domain' => $domainName,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $map;
+    }
+
+    /**
+     * 从映射中出队一条服务商侧现有值，供 updateRecord 做值级替换
+     *
+     * @param array<string, array<int, array{value: string|null, priority: int|null}>> $map
+     * @return array{0: string|null, 1: int|null} [原值, 原优先级]
+     */
+    private function shiftProviderRecordValue(array &$map, string $recordId): array
+    {
+        if (empty($map[$recordId])) {
+            return [null, null];
+        }
+
+        $item = array_shift($map[$recordId]);
+
+        return [$item['value'], $item['priority']];
     }
 
     /**
@@ -633,10 +692,11 @@ class DomainManagerService
             try {
                 DB::transaction(function () use ($subdomain) {
                     $subdomain->update(['status' => 2]);
-
-                    // 在DNS服务商侧暂停解析
-                    $this->suspendDnsProviderDomain($subdomain);
                 });
+
+                // 在DNS服务商侧暂停解析并吊销令牌（涉及外部 HTTP 调用，放在事务外避免长事务）
+                $this->suspendDnsProviderDomain($subdomain);
+
                 $count++;
                 Log::info('子域名已到期暂停', [
                     'subdomain_id' => $subdomain->id,
@@ -770,6 +830,8 @@ class DomainManagerService
             // deSEC 等不支持域名状态 API 的服务商在暂停时会清空记录，启用后需重新同步记录恢复解析
             // 对 DNSPod 等支持状态 API 的服务商为幂等操作，无副作用
             $this->syncDnsRecordsToProvider($subdomain->fresh());
+
+            // 受限令牌的重新签发由调用方负责：renewSubdomain() 在恢复流程末尾调用 issueSubdomainToken()，此处不重复签发
         } catch (\Throwable $e) {
             Log::warning('DNS服务商恢复子域名失败', [
                 'subdomain_id' => $subdomain->id,
@@ -811,6 +873,7 @@ class DomainManagerService
 
     /**
      * 在DNS服务商侧删除子域名
+     * 注意：受限令牌的吊销由调用方在事务外统一执行（recycleSubdomainWithDns / 后台删除接口），此处不重复吊销
      */
     private function deleteDnsProviderDomain(Subdomain $subdomain): void
     {

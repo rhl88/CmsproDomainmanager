@@ -75,12 +75,12 @@ deSEC 原生支持 **Token Scoping Policies（令牌作用域策略）**：可�
 
 | 方法 | 职责 |
 |---|---|
-| `issue(Subdomain $subdomain): ApiToken` | 校验 provider=desec → 建令牌 → 建默认策略 → 建具体策略 → 加密入库（按 `subdomain_id` upsert） |
-| `revoke(Subdomain $subdomain): bool` | 幂等删除 deSEC 令牌 + 本地 `status=0`；无本地记录则静默返回 |
-| `reset(Subdomain $subdomain): ApiToken` | 先 `revoke` 再 `issue`，同一行更新 |
-| `get(Subdomain $subdomain): ?ApiToken` | 读取本地记录（含解密后的密钥） |
+| `supports(Subdomain $subdomain): bool` | 判断该子域名是否支持签发（`provider = desec`） |
+| `issue(Subdomain $subdomain): array` | 校验 provider=desec → 吊销旧令牌 → 建令牌 → 建默认策略 → 建具体策略 → 加密入库（按 `subdomain_id` upsert）；返回 `['token' => 明文密钥, 'name' => 令牌名称]` |
+| `revoke(Subdomain $subdomain): bool` | 幂等删除 deSEC 令牌 + 本地 `status=0`；无本地记录则静默返回 `true` |
+| `get(Subdomain $subdomain): array` | 读取本地记录（含解密后的密钥）；返回 `['status','token_id','token_name','secret','last_issued_at','created_at']`，解密失败时 `secret` 为 `null` 并记日志 |
 
-令牌命名：`cmspro-{subdomain_id}-{full_domain}`。并发重复签发由 DB 事务 + `subdomain_id` 唯一约束兜底。
+「重新生成」即再次调用 `issue()`（内部先吊销旧令牌，同一行更新）。令牌命名：`cmspro-{subdomain_id}-{full_domain}`，超长截断至 178 字符（deSEC 令牌名长度上限）。并发重复签发由 DB 事务 + `subdomain_id` 唯一约束兜底。
 
 ### 4.4 集成点
 

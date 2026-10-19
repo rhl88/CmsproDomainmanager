@@ -106,6 +106,25 @@ class SubdomainTokenServiceTest extends BaseTestCase
         $service->issue($subdomain);
     }
 
+    public function test_issue_throws_when_parent_token_lacks_manage_permission(): void
+    {
+        $provider = new FakeDesecProvider();
+        $provider->hasManagePermission = false;
+        $service = new SubdomainTokenService($provider);
+        $subdomain = $this->makeSubdomain();
+
+        try {
+            $service->issue($subdomain);
+            $this->fail('父级令牌权限不足时应抛出异常');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('403', $e->getMessage());
+        }
+
+        // 未创建任何令牌，本地不落库
+        $this->assertSame([], $provider->createdNames);
+        $this->assertSame(0, ApiToken::where('subdomain_id', $subdomain->id)->count());
+    }
+
     public function test_issue_cleans_up_token_when_policy_fails(): void
     {
         $provider = new FakeDesecProvider();
@@ -221,6 +240,11 @@ class FakeDesecProvider extends DesecProvider
 
     public function createToken(string $name): array
     {
+        if (! $this->hasManagePermission) {
+            // 模拟父级 Token 缺少 perm_manage_tokens 时 deSEC 返回 403
+            throw new \RuntimeException('deSEC 创建令牌失败（HTTP 403）：父级 Token 缺少 perm_manage_tokens 权限');
+        }
+
         $this->createdNames[] = $name;
         $this->sequence++;
 

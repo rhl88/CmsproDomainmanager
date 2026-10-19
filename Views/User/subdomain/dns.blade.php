@@ -52,7 +52,8 @@
         <div class="layui-card-body">
             <div style="font-size:12px;color:#999;line-height:20px;margin-bottom:10px;">
                 该令牌仅能修改本子域名 <b>{{ $subdomain->full_domain }}</b> 的解析记录，无法访问同一主域名下的其他子域名。
-                可直接用于支持 deSEC / dedyn.io 的 DDNS 客户端。
+                可直接用于支持 deSEC / dedyn.io 的 DDNS 客户端，详见
+                <a href="https://desec.readthedocs.io/en/latest/dyndns/update-api.html" target="_blank">deSEC 官方 DDNS 更新文档</a>。
             </div>
             <div id="apiTokenEmpty" style="display:none;padding:10px 0;color:#999;">
                 暂未生成令牌。
