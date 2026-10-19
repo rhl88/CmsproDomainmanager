@@ -2,6 +2,7 @@
 
 use App\Apps\CmsproDomainmanager\Controllers\AdminApi\DomainApiController;
 use App\Apps\CmsproDomainmanager\Controllers\AdminApi\SubdomainApiController;
+use App\Apps\CmsproDomainmanager\Controllers\AdminApi\SubdomainTokenApiController;
 use App\Apps\CmsproDomainmanager\Controllers\AdminApi\BlacklistApiController;
 use App\Apps\CmsproDomainmanager\Controllers\AdminApi\PriceRuleApiController;
 use App\Apps\CmsproDomainmanager\Controllers\AdminApi\SettingsApiController;
@@ -28,6 +29,11 @@ Route::post('/subdomains/{id}/sync', [SubdomainApiController::class, 'syncSubdom
 Route::delete('/subdomains/{id}', [SubdomainApiController::class, 'destroy']);
 Route::put('/subdomains/{id}/toggle-dns', [SubdomainApiController::class, 'toggleDnsStatus']);
 Route::post('/subdomains/{id}/sync-dns-status', [SubdomainApiController::class, 'syncDnsStatus']);
+
+// API Token（受限令牌，仅 deSEC）
+Route::get('/subdomains/{id}/api-token', [SubdomainTokenApiController::class, 'show']);
+Route::post('/subdomains/{id}/api-token/reset', [SubdomainTokenApiController::class, 'reset']);
+Route::delete('/subdomains/{id}/api-token', [SubdomainTokenApiController::class, 'destroy']);
 
 // 黑名单
 Route::get('/blacklist', [BlacklistApiController::class, 'index']);

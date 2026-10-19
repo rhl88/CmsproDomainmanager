@@ -135,6 +135,31 @@
         @endif
     </div>
 
+    {{-- API Token 区块（仅 deSEC 子域名显示，默认隐藏） --}}
+    <div class="detail-section" id="apiTokenSection" style="display:none;">
+        <h3>API Token（用户自助受限令牌）</h3>
+        <div class="detail-item">
+            <div class="label">状态</div>
+            <div class="value" id="apiTokenStatus">-</div>
+        </div>
+        <div class="detail-item">
+            <div class="label">令牌ID</div>
+            <div class="value" id="apiTokenId">-</div>
+        </div>
+        <div class="detail-item">
+            <div class="label">令牌名称</div>
+            <div class="value" id="apiTokenName">-</div>
+        </div>
+        <div class="detail-item">
+            <div class="label">签发时间</div>
+            <div class="value" id="apiTokenIssuedAt">-</div>
+        </div>
+        <div style="padding-top:10px;">
+            <button type="button" class="layui-btn layui-btn-sm" id="apiTokenResetBtn">重新签发</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="apiTokenRevokeBtn">吊销</button>
+        </div>
+    </div>
+
     {{-- 时间信息区块 --}}
     <div class="detail-section">
         <h3>时间信息</h3>
@@ -164,11 +189,79 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['layer'], function () {
-    var layer = layui.layer;
+layui.use(['layer', 'jquery'], function () {
+    var layer = layui.layer, $ = layui.jquery;
+    var subdomainId = {{ $subdomain->id }};
+    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+
     document.getElementById('closeBtn').addEventListener('click', function () {
         var index = parent.layer.getFrameIndex(window.name);
         parent.layer.close(index);
+    });
+
+    // ===== API Token 区块（仅 deSEC 子域名显示）=====
+    function loadApiToken() {
+        $.ajax({
+            url: '/api/admin/cmspro/domainmanager/subdomains/' + subdomainId + '/api-token',
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                if (res.code !== 0) {
+                    return;
+                }
+                var data = res.data || {};
+                $('#apiTokenSection').show();
+                $('#apiTokenStatus').html(data.status === 1
+                    ? '<span class="layui-badge layui-bg-green">有效</span>'
+                    : '<span class="layui-badge layui-bg-gray">未签发/已吊销</span>');
+                $('#apiTokenId').text(data.token_id || '-');
+                $('#apiTokenName').text(data.token_name || '-');
+                $('#apiTokenIssuedAt').text(data.last_issued_at || '-');
+            }
+        });
+    }
+    loadApiToken();
+
+    // 重新签发
+    $('#apiTokenResetBtn').on('click', function () {
+        layer.confirm('重新签发会立即吊销旧令牌，用户需更新 DDNS 配置。确认继续？', { icon: 3, title: '提示' }, function (index) {
+            layer.close(index);
+            $.ajax({
+                url: '/api/admin/cmspro/domainmanager/subdomains/' + subdomainId + '/api-token/reset',
+                type: 'POST',
+                dataType: 'json',
+                success: function (res) {
+                    if (res.code === 0) {
+                        layer.msg('令牌已重置', { icon: 1, time: 1200 });
+                        loadApiToken();
+                    } else {
+                        layer.msg(res.message || '重置失败', { icon: 2 });
+                    }
+                },
+                error: function () { layer.msg('请求失败', { icon: 2 }); }
+            });
+        });
+    });
+
+    // 吊销
+    $('#apiTokenRevokeBtn').on('click', function () {
+        layer.confirm('确认吊销该子域名的 API 令牌？吊销后用户的 DDNS 将立即失效。', { icon: 3, title: '提示' }, function (index) {
+            layer.close(index);
+            $.ajax({
+                url: '/api/admin/cmspro/domainmanager/subdomains/' + subdomainId + '/api-token',
+                type: 'DELETE',
+                dataType: 'json',
+                success: function (res) {
+                    if (res.code === 0) {
+                        layer.msg('令牌已吊销', { icon: 1, time: 1200 });
+                        loadApiToken();
+                    } else {
+                        layer.msg(res.message || '吊销失败', { icon: 2 });
+                    }
+                },
+                error: function () { layer.msg('请求失败', { icon: 2 }); }
+            });
+        });
     });
 });
 </script>
