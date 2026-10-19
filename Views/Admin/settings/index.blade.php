@@ -9,6 +9,9 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    <style>
+        .layui-tab-content { padding: 20px 10px; }
+    </style>
 </head>
 <body>
 <div class="pear-container">
@@ -18,11 +21,18 @@
         </div>
         <div class="layui-card-body">
             <form class="layui-form" lay-filter="settingsForm" id="settingsForm">
-                {{-- 访问设置 --}}
-                <div class="layui-collapse" lay-filter="settingsCollapse">
-                    <div class="layui-colla-item">
-                        <h2 class="layui-colla-title">访问设置（前端页面访问方式）</h2>
-                        <div class="layui-colla-content layui-show">
+                <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
+                    <ul class="layui-tab-title">
+                        <li class="layui-this">访问设置</li>
+                        <li>DNS服务商配置</li>
+                        <li>域名申请设置</li>
+                        <li>到期回收设置</li>
+                        <li>定时任务配置</li>
+                    </ul>
+                    <div class="layui-tab-content">
+
+                    {{-- 访问设置 --}}
+                    <div class="layui-tab-item layui-show">
                             <div class="layui-form-item" style="margin-top:15px;">
                                 <label class="layui-form-label">访问模式</label>
                                 <div class="layui-input-block">
@@ -64,13 +74,10 @@
                                     </blockquote>
                                 </div>
                             </div>
-                        </div>
                     </div>
 
                     {{-- DNS服务商配置 --}}
-                    <div class="layui-colla-item">
-                        <h2 class="layui-colla-title">DNS服务商配置</h2>
-                        <div class="layui-colla-content layui-show">
+                    <div class="layui-tab-item">
                             <div class="layui-form-item" style="margin-top:15px;">
                                 <label class="layui-form-label">默认服务商</label>
                                 <div class="layui-input-block">
@@ -118,12 +125,10 @@
                                     <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="testDesecBtn"><i class="fa fa-plug"></i> 测试deSEC连接</button>
                                 </div>
                             </div>
-                        </div>
                     </div>
 
-                    <div class="layui-colla-item">
-                        <h2 class="layui-colla-title">域名申请设置</h2>
-                        <div class="layui-colla-content layui-show">
+                    {{-- 域名申请设置 --}}
+                    <div class="layui-tab-item">
                             <div class="layui-form-item" style="margin-top:15px;">
                                 <label class="layui-form-label">需要审核</label>
                                 <div class="layui-input-block">
@@ -159,12 +164,10 @@
                                     <div class="layui-form-mid layui-word-aux">免费域名续期时可选的最大年限</div>
                                 </div>
                             </div>
-                        </div>
                     </div>
 
-                    <div class="layui-colla-item">
-                        <h2 class="layui-colla-title">到期回收设置</h2>
-                        <div class="layui-colla-content layui-show">
+                    {{-- 到期回收设置 --}}
+                    <div class="layui-tab-item">
                             <div class="layui-form-item" style="margin-top:15px;">
                                 <label class="layui-form-label">回收宽限期</label>
                                 <div class="layui-input-block">
@@ -181,12 +184,10 @@
                                     <div class="layui-form-mid layui-word-aux">域名到期前多少天开始提醒用户续期</div>
                                 </div>
                             </div>
-                        </div>
                     </div>
 
-                    <div class="layui-colla-item">
-                        <h2 class="layui-colla-title">定时任务配置</h2>
-                        <div class="layui-colla-content layui-show">
+                    {{-- 定时任务配置 --}}
+                    <div class="layui-tab-item">
                             <div class="layui-form-item" style="margin-top:15px;">
                                 <label class="layui-form-label">到期检查任务</label>
                                 <div class="layui-input-block">
@@ -219,7 +220,7 @@
                                     </blockquote>
                                 </div>
                             </div>
-                        </div>
+                    </div>
                     </div>
                 </div>
 
@@ -236,7 +237,7 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['form', 'layer', 'jquery'], function () {
+layui.use(['form', 'layer', 'jquery', 'element'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
