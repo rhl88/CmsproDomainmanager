@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproDomainmanager\Controllers\AdminApi;
 
 use App\Apps\CmsproDomainmanager\Services\DnsProviderFactory;
+use App\Apps\CmsproDomainmanager\Services\DesecProvider;
 use App\Apps\CmsproTaskmgr\Models\Task;
 use App\Apps\CmsproTaskmgr\Services\TaskService;
 use App\Http\Controllers\Controller;
@@ -32,6 +33,7 @@ class SettingsApiController extends Controller
         'dns_provider_type'    => ['dns_provider', 'DNS服务商配置'],
         'dnspod_secret_id'     => ['dns_provider', 'DNS服务商配置'],
         'dnspod_secret_key'    => ['dns_provider', 'DNS服务商配置'],
+        'desec_token'          => ['dns_provider', 'DNS服务商配置'],
         'apply_need_review'    => ['domain_settings', '域名申请设置'],
         'default_price'        => ['domain_settings', '域名申请设置'],
         'apply_max_domains'    => ['domain_settings', '域名申请设置'],
@@ -52,6 +54,7 @@ class SettingsApiController extends Controller
             'dns_provider_type' => $this->getConfig('app_cmspro_domainmanager_dns_provider_type', 'dnspod'),
             'dnspod_secret_id' => $this->getConfig('app_cmspro_domainmanager_dnspod_secret_id', ''),
             'dnspod_secret_key' => $this->getConfig('app_cmspro_domainmanager_dnspod_secret_key', ''),
+            'desec_token' => $this->getConfig('app_cmspro_domainmanager_desec_token', ''),
             'apply_need_review' => $this->getConfig('app_cmspro_domainmanager_apply_need_review', '0'),
             'default_price' => $this->getConfig('app_cmspro_domainmanager_default_price', '0'),
             'apply_max_domains' => $this->getConfig('app_cmspro_domainmanager_apply_max_domains', '50'),
@@ -72,7 +75,10 @@ class SettingsApiController extends Controller
             'access_mode' => 'required|in:path,domain',
             'access_domain' => 'nullable|string|max:500',
             'access_path' => 'nullable|string|max:50|regex:/^[a-z0-9\-\/]*$/i',
-            'dns_provider_type' => 'required|in:dnspod',
+            'dns_provider_type' => 'required|in:dnspod,desec',
+            'dnspod_secret_id' => 'nullable|string|max:500',
+            'dnspod_secret_key' => 'nullable|string|max:500',
+            'desec_token' => 'nullable|string|max:500',
             'apply_need_review' => 'required|in:0,1',
             'default_price' => 'required|numeric|min:0',
             'apply_max_domains' => 'required|integer|min:1',
@@ -99,6 +105,7 @@ class SettingsApiController extends Controller
         $this->saveConfig('app_cmspro_domainmanager_dns_provider_type', $request->dns_provider_type);
         $this->saveConfig('app_cmspro_domainmanager_dnspod_secret_id', $request->dnspod_secret_id ?? '');
         $this->saveConfig('app_cmspro_domainmanager_dnspod_secret_key', $request->dnspod_secret_key ?? '');
+        $this->saveConfig('app_cmspro_domainmanager_desec_token', $request->desec_token ?? '');
         $this->saveConfig('app_cmspro_domainmanager_apply_need_review', $request->apply_need_review);
         $this->saveConfig('app_cmspro_domainmanager_default_price', $request->default_price);
         $this->saveConfig('app_cmspro_domainmanager_apply_max_domains', $request->apply_max_domains);
@@ -133,10 +140,16 @@ class SettingsApiController extends Controller
         try {
             $provider = DnsProviderFactory::createByName($providerType);
             $result = $provider->validateCredentials();
-            if ($result) {
-                return ApiResponse::success(null, '连接成功');
+            if (! $result) {
+                return ApiResponse::error(400, '连接失败，请检查 API 密钥配置');
             }
-            return ApiResponse::error(400, '连接失败，请检查 API 密钥配置');
+
+            // deSEC 附加预检：父级 Token 必须带 perm_manage_tokens，否则用户自助 Token 无法签发
+            if ($provider instanceof DesecProvider && ! $provider->hasTokenManagePermission()) {
+                return ApiResponse::error(400, '连接成功，但当前 Token 缺少令牌管理权限（perm_manage_tokens），用户自助 Token 将无法自动签发');
+            }
+
+            return ApiResponse::success(null, '连接成功');
         } catch (\Throwable $e) {
             return ApiResponse::error(500, '连接失败: ' . $e->getMessage());
         }
