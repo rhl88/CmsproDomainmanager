@@ -1,7 +1,7 @@
 # CmsPro-子域名管理-特性清单
 
-> 版本：1.0.0 | 更新日期：2026-08-13
-> 应用版本：1.2.2 | 应用 ID：cmspro.domainmanager
+> 版本：1.3.0 | 更新日期：2026-10-19
+> 应用版本：1.4.0 | 应用 ID：cmspro.domainmanager
 
 ---
 
@@ -65,8 +65,9 @@
 | `app_cmspro_domainmanager_blacklist` | 子域名黑名单表 |
 | `app_cmspro_domainmanager_price_rules` | 溢价域名定价规则表 |
 | `app_cmspro_domainmanager_word_libraries` | 词库表 |
+| `app_cmspro_domainmanager_api_tokens` | 子域名受限 API 令牌表（每子域名一条） |
 
-**模型**：`Models/Domain.php`、`Models/Subdomain.php`、`Models/DnsRecord.php`、`Models/Blacklist.php`、`Models/PriceRule.php`、`Models/WordLibrary.php`
+**模型**：`Models/Domain.php`、`Models/Subdomain.php`、`Models/DnsRecord.php`、`Models/Blacklist.php`、`Models/PriceRule.php`、`Models/WordLibrary.php`、`Models/ApiToken.php`
 
 **实现位置**：`Migrations/`、`Models/`
 
@@ -90,7 +91,7 @@
 | 配置组 | 配置项 | 说明 |
 |--------|--------|------|
 | `access_settings` | `access_mode` / `access_domain` / `access_path` | 访问模式（path/domain） |
-| `dns_provider` | `dns_provider_type` / `dnspod_secret_id` / `dnspod_secret_key` | DNS 服务商配置 |
+| `dns_provider` | `dns_provider_type` / `dnspod_secret_id` / `dnspod_secret_key` / `desec_token` | DNS 服务商配置（DNSPod / deSEC，支持多服务商按主域名并存） |
 | `domain_settings` | `apply_need_review` / `default_price` / `apply_max_domains` / `free_max_years` / `free_renew_max_years` | 域名申请设置 |
 | `expire_settings` | `expire_grace_days` / `expire_remind_days` | 到期回收设置 |
 
@@ -167,3 +168,7 @@
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-08-13 | 初始版本，基于应用 v1.2.2 编写 |
+| 1.1.0 | 2026-10-19 | 同步应用 v1.3.0：DNS 服务商新增 deSEC 支持，支持多服务商按主域名分别指定、凭据并存 |
+| 1.2.0 | 2026-10-19 | 新增配置项去重迁移 `2026_10_19_000002_fix_duplicate_app_config_items.php`：升级时自动清理 config_items 中本应用配置项的跨组重复记录，修复因唯一键 (group_id, code) 冲突导致的升级失败 |
+| 1.2.1 | 2026-10-19 | 修正后台父菜单「域名管理」的 `path`（原误写为不存在的 `/admin/cmspro/domainmanagers`），置空为纯分组，修复点击该菜单报 404 的问题 |
+| 1.3.0 | 2026-10-19 | 同步应用 v1.4.0：新增用户自助受限 API Token（仅 deSEC）——审核通过自动签发、非开通自动吊销、用户端查看/重新生成、后台查看/重置/吊销；新增 `app_cmspro_domainmanager_api_tokens` 表；修正 deSEC 记录定位模型（单 zone + subname） |

@@ -1,8 +1,8 @@
 {
     "id": "cmspro.domainmanager",
     "name": "子域名管理",
-    "description": "子域名管理系统：主域名管理、子域名申请、DNS解析管理、Whois查询，支持DNSPod API对接",
-    "version": "1.2.3",
+    "description": "子域名管理系统：主域名管理、子域名申请、DNS解析管理、Whois查询，支持DNSPod、deSEC 等多DNS服务商API对接",
+    "version": "1.4.0",
     "icon": "fa fa-globe",
     "author": "CmsPro",
     "require": {
@@ -25,7 +25,7 @@
         {
             "title": "域名管理",
             "icon": "fa fa-globe",
-            "path": "/admin/cmspro/domainmanagers",
+            "path": "",
             "code": "admin_cmspro_domainmanager_groups",
             "order": 85,
             "children": [
@@ -142,16 +142,20 @@
             "items": [
                 {
                     "name": "dns_provider_type",
-                    "title": "DNS服务商",
+                    "title": "默认DNS服务商",
                     "type": "select",
                     "value": "dnspod",
                     "options": [
                         {
                             "label": "DNSPod",
                             "value": "dnspod"
+                        },
+                        {
+                            "label": "deSEC",
+                            "value": "desec"
                         }
                     ],
-                    "tips": "选择使用的DNS服务商"
+                    "tips": "系统默认DNS服务商；每个主域名可在域名管理中单独指定服务商，两个服务商的凭据可同时配置并存"
                 },
                 {
                     "name": "dnspod_secret_id",
@@ -166,6 +170,13 @@
                     "type": "password",
                     "value": "",
                     "tips": "DNSPod API v3.0 SecretKey（腾讯云 API 密钥）"
+                },
+                {
+                    "name": "desec_token",
+                    "title": "deSEC API Token",
+                    "type": "password",
+                    "value": "",
+                    "tips": "deSEC API Token（在 deSEC 控制台令牌管理页面 https://desec.io/tokens 创建，建议仅授予对应域名的权限）"
                 }
             ]
         },

@@ -148,8 +148,9 @@ class DnspodProvider implements DnsProviderInterface
 
     /**
      * 更新 DNS 记录
+     * currentValue/currentPriority 对 DNSPod 无意义（每条记录有独立 RecordId），仅为兼容接口签名
      */
-    public function updateRecord(string $domain, string $recordId, string $subdomain, string $type, string $value, int $ttl = 600, ?int $priority = null): bool
+    public function updateRecord(string $domain, string $recordId, string $subdomain, string $type, string $value, int $ttl = 600, ?int $priority = null, ?string $currentValue = null, ?int $currentPriority = null): bool
     {
         $params = [
             'Domain' => $domain,
@@ -171,8 +172,9 @@ class DnspodProvider implements DnsProviderInterface
 
     /**
      * 删除 DNS 记录
+     * currentValue/priority 对 DNSPod 无意义（每条记录有独立 RecordId），仅为兼容接口签名
      */
-    public function deleteRecord(string $domain, string $recordId): bool
+    public function deleteRecord(string $domain, string $recordId, ?string $currentValue = null, ?int $priority = null): bool
     {
         $this->request('DeleteRecord', [
             'Domain' => $domain,

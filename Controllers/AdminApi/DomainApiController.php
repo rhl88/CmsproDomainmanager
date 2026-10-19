@@ -33,7 +33,7 @@ class DomainApiController extends Controller
             'domain' => 'required|string|max:255|unique:app_cmspro_domainmanager_domains,domain',
             'description' => 'nullable|string|max:500',
             'remark' => 'nullable|string|max:2000',
-            'dns_provider' => 'required|in:dnspod',
+            'dns_provider' => 'required|in:dnspod,desec',
             'max_subdomains' => 'nullable|integer|min:0',
             'default_price' => 'nullable|numeric|min:0',
         ]);
@@ -115,7 +115,7 @@ class DomainApiController extends Controller
             'description' => 'nullable|string|max:500',
             'remark' => 'nullable|string|max:2000',
             'status' => 'required|in:0,1',
-            'dns_provider' => 'required|in:dnspod',
+            'dns_provider' => 'required|in:dnspod,desec',
             'max_subdomains' => 'nullable|integer|min:0',
             'default_price' => 'nullable|numeric|min:0',
         ]);

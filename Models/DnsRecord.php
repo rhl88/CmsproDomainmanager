@@ -26,7 +26,7 @@ class DnsRecord extends Model
         'ttl' => 'integer',
         'priority' => 'integer',
         'status' => 'integer',
-        'dns_provider_record_id' => 'integer',
+        'dns_provider_record_id' => 'string',
         'create_time' => 'datetime:Y-m-d H:i:s',
         'update_time' => 'datetime:Y-m-d H:i:s',
     ];

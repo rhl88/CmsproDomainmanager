@@ -1,7 +1,7 @@
 # CmsPro-子域名管理-使用指南
 
-> 版本：1.0.0 | 更新日期：2026-08-13
-> 应用版本：1.2.2 | 应用 ID：cmspro.domainmanager
+> 版本：1.1.0 | 更新日期：2026-10-19
+> 应用版本：1.3.0 | 应用 ID：cmspro.domainmanager
 
 ---
 
@@ -13,7 +13,7 @@
 | CmsPro | >= 5.0.0 |
 | 数据库 | MySQL（应用表前缀 `app_cmspro_domainmanager_`） |
 | 依赖应用 | `finance`（财务，可选，用于申请扣费） |
-| DNS 服务商 | DNSPod（腾讯云 API 密钥） |
+| DNS 服务商 | DNSPod（腾讯云 API 密钥）/ deSEC（API Token），可按主域名分别指定 |
 
 ---
 
@@ -78,8 +78,8 @@ php artisan app:install cmspro.domainmanager
 
 ### 3.2 配置步骤
 
-1. **配置 DNS 服务商**：在「应用设置」中填写 DNSPod SecretId / SecretKey，点击「测试连接」验证凭证。
-2. **添加主域名**：在「主域名管理」中添加主域名，系统自动同步到 DNSPod。
+1. **配置 DNS 服务商**：在「应用设置」中填写 DNSPod SecretId / SecretKey 与 deSEC API Token（两套凭据可同时配置并存），分别点击「测试连接」验证凭证。
+2. **添加主域名**：在「主域名管理」中添加主域名并指定其 DNS 服务商（DNSPod 或 deSEC），系统自动同步到对应服务商。
 3. **配置访问模式**：在「应用设置」中选择「路径前缀」（默认 `/domain`）或「子域名绑定」。
 4. **配置申请设置**：设置是否需要审核、默认价格、每用户最大子域名数等。
 
@@ -88,6 +88,9 @@ php artisan app:install cmspro.domainmanager
 用户登录后在用户中心可查看「我的域名」，支持申请子域名、DNS 记录管理、续期等操作。
 
 - 路径：`/user/cmspro/domainmanager`
+- deSEC 子域名的 DNS 管理页额外提供「API Token」卡片，可用于 NAS / 路由器 / 脚本的 DDNS 自动更新；令牌仅能修改该子域名自身的解析记录。
+
+> **前置条件**：应用设置中的 deSEC Token（`desec_token`）必须带 `perm_manage_tokens` 权限，否则令牌无法自动签发。可在设置页点击「测试连接」自检。
 
 ### 3.4 前端功能验证
 
@@ -125,7 +128,7 @@ CmsproDomainmanager/
 ├── Migrations/                    # 数据库迁移
 ├── Models/                        # Domain、Subdomain、DnsRecord、Blacklist、PriceRule、WordLibrary
 ├── Routes/                        # admin / admin_api / user / user_api / home / home_api
-├── Services/                      # DomainManagerService、DnsProviderFactory、DnspodProvider 等
+├── Services/                      # DomainManagerService、DnsProviderFactory、DnspodProvider、DesecProvider 等
 ├── Views/                         # Admin/ User/ Home/ 视图
 ├── Hooks.php                      # 钩子注册
 ├── Install.php                    # 安装/卸载/升级
@@ -140,9 +143,9 @@ CmsproDomainmanager/
 
 ### Q1：DNS 同步失败？
 
-- 确认「应用设置」中已配置正确的 DNSPod SecretId / SecretKey
+- 确认「应用设置」中已配置正确对应服务商的凭证（DNSPod SecretId / SecretKey 或 deSEC API Token）
 - 点击「测试连接」验证凭证有效性
-- 主域名添加后，需到域名注册商处将 NS 修改为 DNSPod 提供的 NS 服务器地址
+- 主域名添加后，需到域名注册商处将 NS 修改为所选服务商提供的 NS 服务器地址（DNSPod 或 deSEC 的 ns1.desec.io / ns2.desec.io）
 
 ### Q2：子域名申请提示不可用？
 
@@ -165,6 +168,12 @@ CmsproDomainmanager/
 - 确认 DNS 解析、Web 服务器虚拟主机、`SESSION_DOMAIN` 已配置
 - 修改配置后执行 `php artisan route:clear && php artisan config:clear`
 
+### Q6：为什么子域名没有「API Token」区块？
+
+- 该功能仅支持 **deSEC** 服务商；DNSPod 无等价细粒度策略能力，故不提供。
+- deSEC 子域名若处于「暂停/待审核/已回收」状态，不会签发令牌；恢复「已开通」后自动重新签发。
+- 若设置页「测试连接」提示缺少 `perm_manage_tokens`，请到 deSEC 后台为该 Token 勾选「管理令牌」权限后重试。
+
 ---
 
 ## 七、版本历史
@@ -172,6 +181,8 @@ CmsproDomainmanager/
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-08-13 | 初始版本，基于应用 v1.2.2 编写 |
+| 1.1.0 | 2026-10-19 | 同步应用 v1.3.0：DNS 服务商新增 deSEC 支持，支持多服务商按主域名分别指定、凭据并存 |
+| 1.2.0 | 2026-10-19 | 同步应用 v1.4.0：新增用户自助受限 API Token（仅 deSEC）使用说明与常见问题 |
 
 ---
 

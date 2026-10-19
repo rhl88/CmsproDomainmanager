@@ -51,6 +51,7 @@
                             <div class="layui-input-block">
                                 <select id="dns_provider" name="dns_provider" lay-verify="required" {{ isset($domain) ? 'disabled' : '' }}>
                                     <option value="dnspod" {{ isset($domain) && $domain->dns_provider === 'dnspod' ? 'selected' : '' }}>DNSPod（腾讯云DNS）</option>
+                                    <option value="desec" {{ isset($domain) && $domain->dns_provider === 'desec' ? 'selected' : '' }}>deSEC</option>
                                 </select>
                             </div>
                         </div>

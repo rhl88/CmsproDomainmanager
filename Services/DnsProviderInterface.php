@@ -64,15 +64,19 @@ interface DnsProviderInterface
      * @param string $value 记录值
      * @param int $ttl TTL
      * @param int|null $priority 优先级
+     * @param string|null $currentValue 更新前的原记录值（RRset 聚合类服务商如 deSEC 用于值级替换）
+     * @param int|null $currentPriority 更新前的原优先级
      */
-    public function updateRecord(string $domain, string $recordId, string $subdomain, string $type, string $value, int $ttl = 600, ?int $priority = null): bool;
+    public function updateRecord(string $domain, string $recordId, string $subdomain, string $type, string $value, int $ttl = 600, ?int $priority = null, ?string $currentValue = null, ?int $currentPriority = null): bool;
 
     /**
      * 删除 DNS 记录
      * @param string $domain 域名（如 example.com）
      * @param string $recordId 服务商侧的记录ID
+     * @param string|null $currentValue 原记录值（RRset 聚合类服务商如 deSEC 用于值级删除；null 时删除整个记录组）
+     * @param int|null $priority 原记录优先级（MX 值级删除时使用）
      */
-    public function deleteRecord(string $domain, string $recordId): bool;
+    public function deleteRecord(string $domain, string $recordId, ?string $currentValue = null, ?int $priority = null): bool;
 
     /**
      * 修改域名 DNS 服务器

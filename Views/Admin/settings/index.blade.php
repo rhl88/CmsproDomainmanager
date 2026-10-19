@@ -72,23 +72,27 @@
                         <h2 class="layui-colla-title">DNS服务商配置</h2>
                         <div class="layui-colla-content layui-show">
                             <div class="layui-form-item" style="margin-top:15px;">
-                                <label class="layui-form-label">DNS服务商</label>
+                                <label class="layui-form-label">默认服务商</label>
                                 <div class="layui-input-block">
                                     <select id="dns_provider_type" name="dns_provider_type" lay-verify="required">
                                         <option value="dnspod">DNSPod（腾讯云DNS）</option>
+                                        <option value="desec">deSEC</option>
                                     </select>
-                                    <div class="layui-form-mid layui-word-aux">选择使用的DNS服务商</div>
+                                    <div class="layui-form-mid layui-word-aux">系统默认DNS服务商；每个主域名可在域名管理中单独指定服务商，两个服务商的凭据可同时配置并存</div>
                                 </div>
                             </div>
+                            <fieldset class="layui-elem-field layui-field-title" style="margin-top:20px;">
+                                <legend>DNSPod（腾讯云DNS）</legend>
+                            </fieldset>
                             <div class="layui-form-item">
-                                <label class="layui-form-label">DNSPod SecretId</label>
+                                <label class="layui-form-label">SecretId</label>
                                 <div class="layui-input-block">
                                     <input type="text" id="dnspod_secret_id" name="dnspod_secret_id" placeholder="请输入 SecretId" class="layui-input" autocomplete="off">
                                     <div class="layui-form-mid layui-word-aux">DNSPod API v3.0 SecretId，在 <a href="https://console.cloud.tencent.com/capi" target="_blank">腾讯云 API 密钥</a> 页面获取</div>
                                 </div>
                             </div>
                             <div class="layui-form-item">
-                                <label class="layui-form-label">DNSPod SecretKey</label>
+                                <label class="layui-form-label">SecretKey</label>
                                 <div class="layui-input-block">
                                     <input type="text" id="dnspod_secret_key" name="dnspod_secret_key" placeholder="请输入 SecretKey" class="layui-input" autocomplete="off">
                                     <div class="layui-form-mid layui-word-aux">DNSPod API v3.0 SecretKey，请妥善保管</div>
@@ -96,7 +100,22 @@
                             </div>
                             <div class="layui-form-item">
                                 <div class="layui-input-block">
-                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="testDnsBtn"><i class="fa fa-plug"></i> 测试连接</button>
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="testDnspodBtn"><i class="fa fa-plug"></i> 测试DNSPod连接</button>
+                                </div>
+                            </div>
+                            <fieldset class="layui-elem-field layui-field-title" style="margin-top:20px;">
+                                <legend>deSEC</legend>
+                            </fieldset>
+                            <div class="layui-form-item">
+                                <label class="layui-form-label">API Token</label>
+                                <div class="layui-input-block">
+                                    <input type="text" id="desec_token" name="desec_token" placeholder="请输入 deSEC API Token" class="layui-input" autocomplete="off">
+                                    <div class="layui-form-mid layui-word-aux">deSEC API Token，在 <a href="https://desec.io/tokens" target="_blank">deSEC Token 管理</a> 页面创建，建议仅授予对应域名的权限</div>
+                                </div>
+                            </div>
+                            <div class="layui-form-item">
+                                <div class="layui-input-block">
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="testDesecBtn"><i class="fa fa-plug"></i> 测试deSEC连接</button>
                                 </div>
                             </div>
                         </div>
@@ -241,6 +260,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
             $('#dns_provider_type').val(cfg.dns_provider_type || 'dnspod');
             $('#dnspod_secret_id').val(cfg.dnspod_secret_id || '');
             $('#dnspod_secret_key').val(cfg.dnspod_secret_key || '');
+            $('#desec_token').val(cfg.desec_token || '');
             $('#default_price').val(cfg.default_price || 0);
             $('#apply_max_domains').val(cfg.apply_max_domains || 50);
             $('#free_max_years').val(cfg.free_max_years || 10);
@@ -355,13 +375,12 @@ layui.use(['form', 'layer', 'jquery'], function () {
         return false;
     });
 
-    // 测试连接
-    $('#testDnsBtn').on('click', function () {
-        var provider = $('#dns_provider_type').val();
+    // 测试 DNS 服务商连接（按类型分别测试已保存的凭据）
+    function testDnsConnection(providerType) {
         $.ajax({
             url: '/api/admin/cmspro/domainmanager/settings/test-connection',
             type: 'POST',
-            data: { dns_provider_type: provider },
+            data: { dns_provider_type: providerType },
             dataType: 'json',
             success: function (res) {
                 if (res.code === 0) {
@@ -372,6 +391,14 @@ layui.use(['form', 'layer', 'jquery'], function () {
             },
             error: function () { layer.msg('请求失败', { icon: 2 }); }
         });
+    }
+
+    $('#testDnspodBtn').on('click', function () {
+        testDnsConnection('dnspod');
+    });
+
+    $('#testDesecBtn').on('click', function () {
+        testDnsConnection('desec');
     });
 });
 </script>

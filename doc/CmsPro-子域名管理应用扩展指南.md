@@ -1,6 +1,6 @@
 # CmsPro 子域名管理应用扩展指南
 
-> 版本：1.2.0 | 更新日期：2026-08-12
+> 版本：1.3.0 | 更新日期：2026-10-19
 > 适用应用：CmsproDomainmanager v1.0.0+
 
 ---
@@ -9,12 +9,12 @@
 
 本文档面向 CmsPro 应用开发者，介绍子域名管理（CmsproDomainmanager）应用的扩展接口、集成方式和二次开发要点。
 
-子域名管理应用提供主域名管理、子域名申请与审核、DNS 解析记录管理、黑名单过滤、溢价/保留定价规则等完整业务流程，并通过 DNS 服务商适配层（当前支持 DNSPod）实现 DNS 记录的自动同步。
+子域名管理应用提供主域名管理、子域名申请与审核、DNS 解析记录管理、黑名单过滤、溢价/保留定价规则等完整业务流程，并通过 DNS 服务商适配层（当前支持 DNSPod、deSEC）实现 DNS 记录的自动同步，且支持按主域名分别指定服务商。
 
 **核心特性：**
 
 - 完整的子域名生命周期管理：申请 → 审核 → 开通 → 禁用 → 回收
-- DNS 服务商抽象层：通过 `DnsProviderInterface` 适配，当前支持 DNSPod，可扩展其他服务商
+- DNS 服务商抽象层：通过 `DnsProviderInterface` 适配，当前支持 DNSPod、deSEC，可扩展其他服务商；每个主域名可独立选择服务商，多套凭据可同时并存
 - 灵活定价体系：通配符前缀匹配规则 + 默认价格，支持溢价（premium）和保留（reserved）两种类型
 - 内置词库服务：6 个预置分类 + 用户自定义分类，辅助批量生成定价规则
 - 可选支付集成：通过延迟加载的 `FinanceAccountService` 实现申请扣费，财务应用未安装时自动降级
@@ -199,31 +199,49 @@ public function syncSubdomainToProviderWithNs(Subdomain $subdomain): bool
 **行为说明：**
 
 - 确保主域名已同步到服务商
-- 在主域名下添加 2 条 NS 记录指向 DNSPod 服务器
-- 将子域名作为独立域名添加到 DNSPod
+- 在主域名下添加 2 条 NS 记录指向所选 DNS 服务商的服务器（DNSPod / deSEC）
+- 将子域名作为独立域名添加到所选 DNS 服务商
 - 检查域名状态，若为 `PAUSE` 则自动修复为 `ENABLE`
 - 将 `dns_provider_domain_id` 和 `dns_provider_status` 回写子域名记录
 
 #### syncDnsRecordsToProvider() — 同步 DNS 记录到服务商
 
 ```php
-public function syncDnsRecordsToProvider(Subdomain $subdomain): array
+public function syncDnsRecordsToProvider(Subdomain $subdomain): void
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `$subdomain` | Subdomain | 是 | 子域名模型实例 |
 
-**返回值：**
-
-```php
-['success' => true, 'synced' => 5, 'failed' => 0, 'details' => [...]]
-```
+（无返回值；失败时记录日志并跳过该条记录。）
 
 **行为说明：**
 
 - 优先使用子域名自身的 `dns_provider_domain_id` 作为操作目标
 - 遍历子域名下的 `DnsRecord`，逐条与服务商同步（有 `dns_provider_record_id` 则更新，否则新增）
+
+#### SubdomainTokenService — 子域名受限令牌服务
+
+仅 deSEC 支持。为每个已开通的 deSEC 子域名签发一枚只能读写自身 `subname` 的受限令牌。
+
+```php
+public function supports(Subdomain $subdomain): bool
+public function issue(Subdomain $subdomain): array   // ['token' => 明文密钥, 'name' => 令牌名称]
+public function revoke(Subdomain $subdomain): bool   // 幂等
+public function get(Subdomain $subdomain): array     // ['status','token_id','token_name','secret','last_issued_at','created_at']
+```
+
+依赖 `DesecProvider` 以下新增方法（父级 Token 必须带 `perm_manage_tokens`）：
+
+```php
+public function createToken(string $name): array      // POST auth/tokens/ → ['id','token']
+public function createTokenPolicy(string $tokenId, ?string $domain, ?string $subname, ?string $type, bool $permWrite): void
+public function deleteToken(string $tokenId): bool    // DELETE auth/tokens/{id}/（204/404 均视为成功）
+public function hasTokenManagePermission(): bool      // GET auth/tokens/ 返回 200 即具备
+```
+
+**签发顺序（强约束）**：建令牌 → 建默认策略（全 null、不可写）→ 建具体策略（本 zone + 本 subname、可写）；任一步失败即尽力回收已建令牌。
 
 #### getSubdomainWhois() — 获取子域名 Whois 信息
 
@@ -252,7 +270,7 @@ public function changeNameServer(Subdomain $subdomain, array $nameServers): bool
 | `$subdomain` | Subdomain | 是 | 子域名模型实例 |
 | `$nameServers` | array | 是 | DNS 服务器列表 |
 
-**注意：** DNSPod API v3 不支持直接修改 NS 记录，需到域名注册商处操作。
+**注意：** DNSPod API v3 与 deSEC API 均不支持直接修改 NS 记录，需到域名注册商处操作。
 
 ---
 
@@ -617,9 +635,10 @@ $words = DomainWordLibraryService::getWordsByCategory('single_pinyin');
 
 | 配置项 | 配置代码 | 类型 | 默认值 | 说明 |
 |--------|---------|------|--------|------|
-| DNS 服务商类型 | `dns_provider_type` | select | `dnspod` | 当前支持 dnspod |
+| 默认 DNS 服务商 | `dns_provider_type` | select | `dnspod` | 系统默认服务商，支持 `dnspod` / `desec`；每个主域名可单独指定 |
 | DNSPod SecretId | `dnspod_secret_id` | password | 空 | 腾讯云 API 3.0 密钥 ID |
 | DNSPod SecretKey | `dnspod_secret_key` | password | 空 | 腾讯云 API 3.0 密钥 Key |
+| deSEC API Token | `desec_token` | password | 空 | deSEC API Token（在 https://desec.io/tokens 创建，建议仅授予对应域名权限） |
 
 ### 6.1.1 访问设置
 
@@ -786,15 +805,15 @@ if (!$isInstalled) {
 
 - 使用前必须在后台「应用设置」中配置 DNS 服务商 API 凭证，否则所有涉及 DNS 同步的操作将失败
 - 可通过「测试连接」按钮验证凭证有效性
-- DNSPod 使用腾讯云 API 3.0 签名（TC3-HMAC-SHA256），需 SecretId + SecretKey
-- 主域名添加后，需到域名注册商处将 NS 修改为 DNSPod 提供的 NS 服务器地址，DNS 解析才能生效
+- DNSPod 使用腾讯云 API 3.0 签名（TC3-HMAC-SHA256），需 SecretId + SecretKey；deSEC 使用 Token 认证（请求头 `Authorization: Token {token}`），需 API Token
+- 主域名添加后，需到域名注册商处将 NS 修改为所选服务商提供的 NS 服务器地址（DNSPod 或 deSEC 的 ns1.desec.io / ns2.desec.io），DNS 解析才能生效
 
 ### 9.3 安全性
 
 - 子域名申请接口已做归属校验：用户端 API 通过 `auth('web')->id()` 限定数据归属，防止越权
 - 黑名单通配符匹配仅支持 `*` 在前缀末尾（如 `vip-*`），不允许多重通配符
 - DNS 记录操作先执行服务商侧变更，成功后再删除本地记录，避免数据不一致
-- 密码类配置项（`dnspod_secret_id` / `dnspod_secret_key`）在后台设置页以 password 类型展示，API 返回时自动脱敏
+- 密码类配置项（`dnspod_secret_id` / `dnspod_secret_key` / `desec_token`）在后台设置页以 password 类型展示，API 返回时自动脱敏
 
 ### 9.4 性能优化
 
@@ -856,7 +875,7 @@ $domains = Cache::remember('domainmanager:active_domains', 3600, function () {
 | `description` | varchar(500) NULL | 域名描述/备注 |
 | `remark` | text NULL | 域名维护备注（对内）：记录购买渠道、续费提醒、负责人等维护信息 |
 | `status` | tinyint UNSIGNED DEFAULT 1 | 状态：0-禁用 1-启用 |
-| `dns_provider` | varchar(50) DEFAULT 'dnspod' | DNS 服务商 |
+| `dns_provider` | varchar(50) DEFAULT 'dnspod' | DNS 服务商（`dnspod` / `desec`） |
 | `dns_provider_domain_id` | varchar(100) NULL | DNS 服务商侧的域名 ID |
 | `ns_servers` | varchar(1000) NULL | 默认 DNS 服务器，逗号分隔 |
 | `apply_count` | bigint UNSIGNED DEFAULT 0 | 已申请子域名数量 |
@@ -899,7 +918,7 @@ $domains = Cache::remember('domainmanager:active_domains', 3600, function () {
 | `value` | varchar(1000) | 记录值 |
 | `ttl` | int UNSIGNED DEFAULT 600 | TTL 值（秒） |
 | `priority` | smallint UNSIGNED NULL DEFAULT 0 | 优先级，MX/SRV 使用 |
-| `dns_provider_record_id` | bigint UNSIGNED NULL | DNS 服务商侧的记录 ID |
+| `dns_provider_record_id` | varchar(255) NULL | DNS 服务商侧的记录 ID（deSEC 为 `subname/type` 形式，故为字符串） |
 | `status` | tinyint UNSIGNED DEFAULT 1 | 状态：0-禁用 1-启用 |
 | `create_time` | timestamp NULL | 创建时间 |
 | `update_time` | timestamp NULL | 更新时间 |
@@ -1056,3 +1075,5 @@ function queryDomain() {
 |------|------|------|
 | 1.0.0 | 2026-07-16 | 初始版本：主域名管理、子域名申请/审核/回收、DNS 解析记录管理、黑名单过滤、溢价/保留定价规则、词库服务、DNSPod 适配器 |
 | 1.2.0 | 2026-08-12 | 文档审查更新：补充访问设置、到期回收设置、免费注册/续期年限等配置项；补充子域名续期接口、到期暂停/宽限回收机制；主域名表补充 `remark` 字段；前台公开路由补充 batch-query/settings/suggestions 接口；新增「版本与更新日志」说明 |
+| 1.3.0 | 2026-10-19 | 同步应用 v1.3.0：DNS 服务商新增 deSEC（Token 认证、RRset 聚合模型），支持多服务商按主域名并存；新增 `desec_token` 配置项；`dns_records.dns_provider_record_id` 改为字符串类型以兼容 deSEC 记录标识 |
+| 1.4.0 | 2026-10-19 | 新增 SubdomainTokenService 与 DesecProvider 令牌方法说明；修正 syncDnsRecordsToProvider() 返回类型与 dns_provider_record_id 字段类型 |
