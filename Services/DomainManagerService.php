@@ -289,6 +289,149 @@ class DomainManagerService
     }
 
     /**
+     * 判断子域名是否使用 deSEC 服务商
+     */
+    public function isDesec(Subdomain $subdomain): bool
+    {
+        return $subdomain->domain !== null && $subdomain->domain->dns_provider === 'desec';
+    }
+
+    /**
+     * 解析 DNS 记录所属的 zone 名称
+     * deSEC 为单 zone 模型（主域名），其余服务商为子域名独立域名或主域名
+     */
+    public function resolveRecordZoneName(Subdomain $subdomain): string
+    {
+        if ($this->isDesec($subdomain)) {
+            return $subdomain->domain->domain;
+        }
+
+        return $subdomain->dns_provider_domain_id ? $subdomain->full_domain : $subdomain->domain->domain;
+    }
+
+    /**
+     * 将用户输入的记录名换算为服务商侧记录名
+     * deSEC 单 zone 模型下，子域名记录需带前缀（如用户输入 www → www.blog；@ 或空 → blog）
+     */
+    public function resolveRecordName(Subdomain $subdomain, string $name): string
+    {
+        if (! $this->isDesec($subdomain)) {
+            return $name;
+        }
+
+        $prefix = $subdomain->prefix;
+        if ($name === '' || $name === '@') {
+            return $prefix;
+        }
+
+        return $name . '.' . $prefix;
+    }
+
+    /**
+     * 确保子域名已在 DNS 服务商侧就绪，返回刷新后的实例
+     */
+    public function ensureSubdomainSynced(Subdomain $subdomain): Subdomain
+    {
+        if ($this->isDesec($subdomain)) {
+            $this->syncSubdomainToProvider($subdomain);
+
+            return $subdomain->fresh();
+        }
+
+        if (! $subdomain->dns_provider_domain_id) {
+            $this->syncSubdomainToProviderWithNs($subdomain);
+
+            return $subdomain->fresh();
+        }
+
+        return $subdomain;
+    }
+
+    /**
+     * deSEC 单 zone 模型下，清除子域名在主 zone 内的全部记录
+     */
+    private function purgeSubdomainRecordsInMainZone(Subdomain $subdomain): void
+    {
+        $domain = $subdomain->domain;
+        if (! $domain) {
+            return;
+        }
+
+        $provider = DnsProviderFactory::createByName($domain->dns_provider);
+        $rrsets = $provider->getRecords($domain->domain);
+        $prefix = $subdomain->prefix;
+
+        foreach ($rrsets['records'] ?? [] as $record) {
+            if (! $this->belongsToSubdomain($record['name'] ?? '', $prefix)) {
+                continue;
+            }
+
+            try {
+                $provider->deleteRecord(
+                    $domain->domain,
+                    $record['record_id'],
+                    $record['value'] ?? null,
+                    $record['priority'] ?? null
+                );
+            } catch (\Throwable $e) {
+                Log::warning('deSEC 清除子域名记录失败', [
+                    'subdomain_id' => $subdomain->id,
+                    'record_id' => $record['record_id'],
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * 判断 deSEC 记录名是否属于指定子域名前缀（含默认记录与前缀下的子记录）
+     */
+    private function belongsToSubdomain(string $recordName, string $prefix): bool
+    {
+        if ($recordName === '' || $recordName === '@') {
+            return false;
+        }
+
+        return $recordName === $prefix || str_ends_with($recordName, '.' . $prefix);
+    }
+
+    /**
+     * 签发子域名受限令牌（失败仅记日志，不影响主流程）
+     */
+    public function issueSubdomainToken(Subdomain $subdomain): void
+    {
+        if (! $this->isDesec($subdomain)) {
+            return;
+        }
+
+        try {
+            app(SubdomainTokenService::class)->issue($subdomain);
+        } catch (\Throwable $e) {
+            Log::error('签发子域名 API 令牌失败', [
+                'subdomain_id' => $subdomain->id,
+                'full_domain' => $subdomain->full_domain,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * 吊销子域名受限令牌（失败仅记日志，不影响主流程）
+     */
+    public function revokeSubdomainToken(Subdomain $subdomain): void
+    {
+        try {
+            app(SubdomainTokenService::class)->revoke($subdomain);
+        } catch (\Throwable $e) {
+            Log::error('吊销子域名 API 令牌失败', [
+                'subdomain_id' => $subdomain->id,
+                'full_domain' => $subdomain->full_domain,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
      * 同步 DNS 记录到服务商
      * 优先使用子域名自己的 dns_provider_domain_id（即 DNSPod 中子域名作为独立域名添加后的 ID）
      */
@@ -296,14 +439,17 @@ class DomainManagerService
     {
         $domain = $subdomain->domain;
 
-        // 如果子域名尚未在 DNSPod 中作为独立域名添加，先同步
-        if (!$subdomain->dns_provider_domain_id) {
+        $isDesec = $this->isDesec($subdomain);
+
+        // 非 deSEC：子域名尚未作为独立域名添加时先同步（deSEC 走单 zone 模型，无需独立域名）
+        if (! $isDesec && ! $subdomain->dns_provider_domain_id) {
             $this->syncSubdomainToProviderWithNs($subdomain);
             $subdomain = $subdomain->fresh();
+            $domain = $subdomain->domain;
         }
 
-        // 确定域名：子域名作为独立域名添加则用 full_domain，否则用主域名
-        $domainName = $subdomain->dns_provider_domain_id ? $subdomain->full_domain : $domain->domain;
+        // 确定 zone：deSEC 为主域名，其余服务商在子域名独立域名添加后用 full_domain
+        $domainName = $this->resolveRecordZoneName($subdomain);
 
         if (!$domainName) {
             throw new \RuntimeException('DNS服务商域名未配置');
@@ -313,21 +459,25 @@ class DomainManagerService
         $records = DnsRecord::where('subdomain_id', $subdomain->id)->where('status', 1)->get();
 
         foreach ($records as $record) {
+            $recordName = $this->resolveRecordName($subdomain, $record->name);
+
             try {
                 if ($record->dns_provider_record_id) {
                     $provider->updateRecord(
                         $domainName,
                         $record->dns_provider_record_id,
-                        $record->name,
+                        $recordName,
                         $record->record_type,
                         $record->value,
                         $record->ttl,
+                        $record->priority,
+                        $record->value,
                         $record->priority
                     );
                 } else {
                     $result = $provider->addRecord(
                         $domainName,
-                        $record->name,
+                        $recordName,
                         $record->record_type,
                         $record->value,
                         $record->ttl,
@@ -564,12 +714,18 @@ class DomainManagerService
         try {
             $provider = DnsProviderFactory::createByName($domain->dns_provider);
 
-            // 如果子域名在DNS服务商侧作为独立域名存在，暂停该域名
-            if ($subdomain->dns_provider_domain_id) {
+            if ($this->isDesec($subdomain)) {
+                // deSEC 单 zone 模型：仅清除本子域名记录，避免 setDomainStatus 清空整个主 zone
+                $this->purgeSubdomainRecordsInMainZone($subdomain);
+            } elseif ($subdomain->dns_provider_domain_id) {
+                // 如果子域名在DNS服务商侧作为独立域名存在，暂停该域名
                 $provider->setDomainStatus($subdomain->full_domain, 'DISABLE');
             }
 
             $subdomain->update(['dns_provider_status' => 'DISABLE']);
+
+            // 非开通状态：吊销子域名令牌
+            $this->revokeSubdomainToken($subdomain);
         } catch (\Throwable $e) {
             Log::warning('DNS服务商暂停子域名失败', [
                 'subdomain_id' => $subdomain->id,
@@ -592,12 +748,19 @@ class DomainManagerService
         try {
             $provider = DnsProviderFactory::createByName($domain->dns_provider);
 
-            // 如果子域名在DNS服务商侧作为独立域名存在，恢复该域名
-            if ($subdomain->dns_provider_domain_id) {
+            if ($this->isDesec($subdomain)) {
+                // deSEC：重写子域名默认记录（解析记录在下方统一同步）
+                $this->syncSubdomainToProvider($subdomain);
+            } elseif ($subdomain->dns_provider_domain_id) {
+                // 如果子域名在DNS服务商侧作为独立域名存在，恢复该域名
                 $provider->setDomainStatus($subdomain->full_domain, 'ENABLE');
             }
 
             $subdomain->update(['dns_provider_status' => 'ENABLE']);
+
+            // deSEC 等不支持域名状态 API 的服务商在暂停时会清空记录，启用后需重新同步记录恢复解析
+            // 对 DNSPod 等支持状态 API 的服务商为幂等操作，无副作用
+            $this->syncDnsRecordsToProvider($subdomain->fresh());
         } catch (\Throwable $e) {
             Log::warning('DNS服务商恢复子域名失败', [
                 'subdomain_id' => $subdomain->id,
@@ -647,8 +810,11 @@ class DomainManagerService
         try {
             $provider = DnsProviderFactory::createByName($domain->dns_provider);
 
-            // 如果子域名在DNS服务商侧作为独立域名存在，删除它
-            if ($subdomain->dns_provider_domain_id) {
+            if ($this->isDesec($subdomain)) {
+                // deSEC 单 zone 模型：清除本子域名在主 zone 内的全部记录
+                $this->purgeSubdomainRecordsInMainZone($subdomain);
+            } elseif ($subdomain->dns_provider_domain_id) {
+                // 如果子域名在DNS服务商侧作为独立域名存在，删除它
                 $provider->deleteDomain($subdomain->full_domain);
             } elseif ($subdomain->dns_provider_subdomain_id) {
                 // 如果子域名只是主域名下的一条记录，删除该记录
@@ -907,6 +1073,13 @@ class DomainManagerService
      */
     public function syncSubdomainToProviderWithNs(Subdomain $subdomain): void
     {
+        // deSEC 采用单 zone 模型（子域名为主 zone 下的记录），不走 NS 委派 + 独立域名流程
+        if ($this->isDesec($subdomain)) {
+            $this->syncSubdomainToProvider($subdomain);
+
+            return;
+        }
+
         $domain = $subdomain->domain;
 
         // 如果主域名尚未同步到 DNSPod，先同步主域名
