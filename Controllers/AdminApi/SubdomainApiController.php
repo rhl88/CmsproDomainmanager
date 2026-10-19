@@ -65,6 +65,12 @@ class SubdomainApiController extends Controller
         // 如果是审核通过（从待审核到已开通）
         if ($oldStatus === 0 && $request->status == 1) {
             $this->domainManager->approveSubdomain($id);
+        } elseif ($oldStatus === 1 && $request->status == 2) {
+            // 从已开通改为已禁用：吊销子域名令牌
+            $this->domainManager->revokeSubdomainToken($subdomain);
+        } elseif ($oldStatus === 2 && $request->status == 1) {
+            // 从已禁用恢复为已开通：重新签发子域名令牌（DNS 解析恢复沿用续期流程）
+            $this->domainManager->issueSubdomainToken($subdomain->fresh());
         }
 
         return ApiResponse::success($subdomain, '状态更新成功');
@@ -149,6 +155,9 @@ class SubdomainApiController extends Controller
                 }
             }
 
+            // 吊销子域名令牌（幂等兜底；已由回收流程吊销的此处无副作用）
+            $this->domainManager->revokeSubdomainToken($subdomain);
+
             // 删除关联的本地 DNS 记录
             \App\Apps\CmsproDomainmanager\Models\DnsRecord::where('subdomain_id', $subdomain->id)->delete();
 
@@ -180,6 +189,12 @@ class SubdomainApiController extends Controller
             $newStatus = strtoupper($currentStatus) === 'ENABLE' ? 'DISABLE' : 'ENABLE';
 
             $provider->setDomainStatus($subdomain->full_domain, $newStatus);
+
+            // deSEC 等不支持域名状态 API 的服务商在暂停时会清空记录，启用后需重新同步记录恢复解析
+            // 对 DNSPod 等支持状态 API 的服务商为幂等操作，无副作用
+            if ($newStatus === 'ENABLE') {
+                $this->domainManager->syncDnsRecordsToProvider($subdomain->fresh());
+            }
 
             // 更新本地记录
             $subdomain->update(['dns_provider_status' => $newStatus]);

@@ -188,6 +188,9 @@ class DomainManagerService
                     'error' => $e->getMessage(),
                 ]);
             }
+
+            // 开通后自动签发受限 API 令牌（仅 deSEC，内部容错不影响主流程）
+            $this->issueSubdomainToken($subdomain);
         }
 
         return $subdomain;
@@ -209,6 +212,9 @@ class DomainManagerService
                 'error' => $e->getMessage(),
             ]);
         }
+
+        // 审核通过后自动签发受限 API 令牌（仅 deSEC，内部容错不影响主流程）
+        $this->issueSubdomainToken($subdomain->fresh());
 
         return $subdomain;
     }
@@ -234,6 +240,9 @@ class DomainManagerService
 
         // 更新主域名计数
         Domain::where('id', $subdomain->domain_id)->decrement('apply_count');
+
+        // 非开通状态：吊销子域名令牌（内部容错不影响主流程）
+        $this->revokeSubdomainToken($subdomain);
 
         return true;
     }
@@ -795,6 +804,9 @@ class DomainManagerService
             // 更新主域名计数
             Domain::where('id', $subdomain->domain_id)->decrement('apply_count');
         });
+
+        // 事务提交后吊销令牌（涉及外部 HTTP 调用，避免长事务）
+        $this->revokeSubdomainToken($subdomain);
     }
 
     /**
@@ -960,6 +972,9 @@ class DomainManagerService
                     'error' => $e->getMessage(),
                 ]);
             }
+
+            // 开通后自动签发受限 API 令牌（仅 deSEC，内部容错不影响主流程）
+            $this->issueSubdomainToken($subdomain);
         }
 
         $message = $totalPrice > 0
