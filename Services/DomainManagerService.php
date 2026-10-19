@@ -1068,6 +1068,9 @@ class DomainManagerService
                     'error' => $e->getMessage(),
                 ]);
             }
+
+            // 恢复开通后重新签发受限 API 令牌（内部容错不影响主流程）
+            $this->issueSubdomainToken($subdomain->fresh());
         }
 
         $message = $totalPrice > 0
